@@ -1,0 +1,38 @@
+name: Otomatik Fikstur Analizi
+
+on:
+  push:
+    paths:
+      - 'fixtures.xlsx'
+      - 'altligfixtures.xlsx'
+      - 'supriz.py'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  analiz-et:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Depoyu Cek
+        uses: actions/checkout@v4
+
+      - name: Python Kur
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Kutuphaneleri Yukle
+        run: pip install pandas openpyxl
+
+      - name: Analiz Motorunu Calistir
+        run: python supriz.py
+
+      - name: Web Panelini ve Exceli Guncelle
+        run: |
+          git config --local user.email "github-actions[bot]@https://github.com"
+          git config --local user.name "github-actions[bot]"
+          git add index.html supriz_tahminler.xlsx
+          git commit -m "Otomatik fikstur analizi guncellendi" || exit 0
+          git push
