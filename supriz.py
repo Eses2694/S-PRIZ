@@ -1,0 +1,432 @@
+import pandas as pd
+import os
+from datetime import datetime
+from openpyxl import load_workbook
+from openpyxl.styles import PatternFill, Font, Alignment
+
+# --- AYARLAR ---
+FIKSTUR_DOSYASI = "fixtures.xlsx"
+CIKTI_EXCEL = "supriz_tahminler.xlsx"
+GECMIS_DOSYALAR = [
+    ("all-euro-data-2024-2025.xlsx", 1.0),
+    ("all-euro-data-2025-2026.xlsx", 1.0),
+    ("all-euro-data-2026-2027.xlsx", 2.0)
+]
+
+def tarih_duzenle(tarih_val):
+    if pd.isna(tarih_val):
+        return ""
+    if isinstance(tarih_val, datetime):
+        return tarih_val.strftime("%d.%m.%Y")
+    s = str(tarih_val).split(" ")[0]
+    if "-" in s and len(s.split("-")[0]) == 4:
+        parcalar = s.split("-")
+        return f"{parcalar[2]}.{parcalar[1]}.{parcalar[0]}"
+    return s
+
+def gecmis_verileri_yukle():
+    tum_maclar = []
+    print("3 sezonluk arşiv analiz ediliyor, lütfen bekleyin...")
+
+    for dosya, agirlik in GECMIS_DOSYALAR:
+        if os.path.exists(dosya):
+            excel_verisi = pd.read_excel(dosya, sheet_name=None)
+            for lig_adi, df in excel_verisi.items():
+                temel_sutunlar = ['HomeTeam', 'AwayTeam', 'FTHG', 'FTAG', 'FTR', 'HTHG', 'HTAG', 'HTR']
+                if all(col in df.columns for col in temel_sutunlar):
+                    alinacak_sutunlar = temel_sutunlar.copy()
+                    for ekstra in ['B365H', 'B365A', 'HST', 'AST', 'HR', 'AR']:
+                        if ekstra in df.columns:
+                            alinacak_sutunlar.append(ekstra)
+
+                    temiz_df = df[alinacak_sutunlar].dropna(subset=temel_sutunlar).copy()
+                    temiz_df['Agirlik'] = agirlik
+                    tum_maclar.append(temiz_df)
+
+    if not tum_maclar:
+        raise ValueError("Hiçbir veri yüklenemedi. Dosya adlarını kontrol et.")
+
+    birlesik_df = pd.concat(tum_maclar, ignore_index=True)
+    print(f"Toplam {len(birlesik_df)} maç analiz havuzuna alındı.\n")
+    return birlesik_df
+
+def gelismis_takim_endeksleri(df, takim):
+    takim_maclari = df[(df['HomeTeam'] == takim) | (df['AwayTeam'] == takim)]
+    if len(takim_maclari) < 8:
+        return None
+
+    ev = df[df['HomeTeam'] == takim]
+    dep = df[df['AwayTeam'] == takim]
+    toplam_agirlik = takim_maclari['Agirlik'].sum()
+
+    # Sürpriz Sekmesi Endeksleri
+    ev_cb = ev[(ev['HTR'] == 'A') & (ev['FTR'] == 'H')]['Agirlik'].sum()
+    dep_cb = dep[(dep['HTR'] == 'H') & (dep['FTR'] == 'A')]['Agirlik'].sum()
+    comeback_yuzde = ((ev_cb + dep_cb) / toplam_agirlik) * 100
+
+    ev_ck = ev[(ev['HTR'] == 'H') & (ev['FTR'] == 'A')]['Agirlik'].sum()
+    dep_ck = dep[(dep['HTR'] == 'A') & (dep['FTR'] == 'H')]['Agirlik'].sum()
+    cokus_yuzde = ((ev_ck + dep_ck) / toplam_agirlik) * 100
+
+    arti_6_ag = takim_maclari[(takim_maclari['FTHG'] + takim_maclari['FTAG']) >= 6]['Agirlik'].sum()
+    arti_6_yuzde = (arti_6_ag / toplam_agirlik) * 100
+
+    # 2.5 Üst ve KG Var Endeksleri
+    ust25_ag = takim_maclari[(takim_maclari['FTHG'] + takim_maclari['FTAG']) >= 3]['Agirlik'].sum()
+    ust25_yuzde = (ust25_ag / toplam_agirlik) * 100
+
+    kg_ag = takim_maclari[(takim_maclari['FTHG'] > 0) & (takim_maclari['FTAG'] > 0)]['Agirlik'].sum()
+    kg_yuzde = (kg_ag / toplam_agirlik) * 100
+
+    ev_gol_atma_yuzde = (len(ev[ev['FTHG'] >= 1]) / len(ev) * 100) if len(ev) > 0 else 0
+    dep_gol_atma_yuzde = (len(dep[dep['FTAG'] >= 1]) / len(dep) * 100) if len(dep) > 0 else 0
+
+    isabetli_sut_ort = 0
+    if 'HST' in df.columns and 'AST' in df.columns:
+        ev_sut = ev['HST'].mean() if not ev.empty else 0
+        dep_sut = dep['AST'].mean() if not dep.empty else 0
+        isabetli_sut_ort = (ev_sut + dep_sut) / 2
+
+    mac_basi_gol = (takim_maclari['FTHG'] + takim_maclari['FTAG']).mean()
+    son_6 = takim_maclari.tail(6)
+    son_6_gol_ort = (son_6['FTHG'] + son_6['FTAG']).mean()
+
+    son_6_atilan = (son_6[son_6['HomeTeam'] == takim]['FTHG'].sum() +
+                    son_6[son_6['AwayTeam'] == takim]['FTAG'].sum()) / len(son_6)
+
+    son_6_yenilen = (son_6[son_6['HomeTeam'] == takim]['FTAG'].sum() +
+                     son_6[son_6['AwayTeam'] == takim]['FTHG'].sum()) / len(son_6)
+
+    iy_ust_yuzde = (len(takim_maclari[(takim_maclari['HTHG'] + takim_maclari['HTAG']) >= 2]) / len(takim_maclari)) * 100
+
+    return {
+        "comeback_yuzde": round(comeback_yuzde, 1),
+        "cokus_yuzde": round(cokus_yuzde, 1),
+        "isabetli_sut_ort": round(isabetli_sut_ort, 2),
+        "arti_6_yuzde": round(arti_6_yuzde, 1),
+        "ust25_yuzde": round(ust25_yuzde, 1),
+        "kg_yuzde": round(kg_yuzde, 1),
+        "ev_gol_atma_yuzde": round(ev_gol_atma_yuzde, 1),
+        "dep_gol_atma_yuzde": round(dep_gol_atma_yuzde, 1),
+        "mac_basi_gol": round(mac_basi_gol, 2),
+        "son_6_gol_ort": round(son_6_gol_ort, 2),
+        "son_6_atilan": round(son_6_atilan, 2),
+        "son_6_yenilen": round(son_6_yenilen, 2),
+        "iy_ust_yuzde": round(iy_ust_yuzde, 1)
+    }
+
+def oran_hafizasi_analiz(df, ms1, ms2):
+    if 'B365H' not in df.columns or 'B365A' not in df.columns or ms1 <= 0 or ms2 <= 0:
+        return 0, 0, 0
+
+    benzer_maclar = df[
+        (df['B365H'].between(ms1 - 0.12, ms1 + 0.12)) &
+        (df['B365A'].between(ms2 - 0.12, ms2 + 0.12))
+    ]
+    sayi = len(benzer_maclar)
+    if sayi < 15:
+        return 0, 0, sayi
+
+    donus_sayisi = len(benzer_maclar[((benzer_maclar['HTR'] == 'H') & (benzer_maclar['FTR'] == 'A')) |
+                                     ((benzer_maclar['HTR'] == 'A') & (benzer_maclar['FTR'] == 'H'))])
+    arti6_sayisi = len(benzer_maclar[(benzer_maclar['FTHG'] + benzer_maclar['FTAG']) >= 6])
+
+    return round((donus_sayisi / sayi) * 100, 1), round((arti6_sayisi / sayi) * 100, 1), sayi
+def exceli_guzellestir(dosya_yolu):
+    wb = load_workbook(dosya_yolu)
+
+    baslik_dolgu = PatternFill(start_color="1F4E78", end_color="1F4E78", fill_type="solid")
+    baslik_yazi = Font(color="FFFFFF", bold=True)
+    elit_yesil = PatternFill(start_color="C6EFCE", end_color="C6EFCE", fill_type="solid")
+    guclu_sari = PatternFill(start_color="FFEB9C", end_color="FFEB9C", fill_type="solid")
+
+    for ws in wb.worksheets:
+        for cell in ws[1]:
+            cell.fill = baslik_dolgu
+            cell.font = baslik_yazi
+            cell.alignment = Alignment(horizontal="center", vertical="center")
+
+        for row in ws.iter_rows(min_row=2):
+            for idx, cell in enumerate(row):
+                if idx != len(row) - 1:
+                    cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+                else:
+                    cell.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+
+            if ws.title == "Supriz_1_2_ve_Arti6":
+                p1 = int(row[6].value or 0)
+                p2 = int(row[7].value or 0)
+                dolgu = elit_yesil if (p1 >= 80 and p2 >= 80) else guclu_sari
+            else:
+                guven = int(row[7].value or 0)
+                dolgu = elit_yesil if guven >= 86 else guclu_sari
+
+            for cell in row:
+                cell.fill = dolgu
+
+        sabit_genislikler = {
+            "A": 13, "B": 8, "C": 7, "D": 28, "E": 9, "F": 9,
+            "G": 15, "H": 15, "I": 26, "J": 66
+        }
+        for col_harf, genislik in sabit_genislikler.items():
+            ws.column_dimensions[col_harf].width = genislik
+
+    wb.save(dosya_yolu)
+
+def html_olustur(supriz_df, normal_df):
+    guncelleme_zamani = datetime.now().strftime("%d.%m.%Y %H:%M")
+
+    def tablo_satirlari(df, tip):
+        if df.empty:
+            return "<tr><td colspan='6' style='text-align:center; padding:25px; color:#94a3b8;'>Kriterlere uygun maç bulunamadı.</td></tr>"
+        html = ""
+        for _, r in df.iterrows():
+            if tip == "supriz":
+                p1, p2 = int(r['1/2-2/1 Puan']), int(r['+6 Gol Puan'])
+                rozet_renk = "#10b981" if (p1 >= 80 and p2 >= 80) else "#f59e0b"
+                puan_str = f"<span class='badge' style='background:{rozet_renk}'>1/2-2/1: {p1} | +6: {p2}</span>"
+                hedef = r['Hedef Senaryo']
+                detay = r['Detay']
+            else:
+                gp = int(r['Güven Puanı'])
+                rozet_renk = "#10b981" if gp >= 86 else "#38bdf8"
+                puan_str = f"<span class='badge' style='background:{rozet_renk}'>Güven: %{gp}</span>"
+                hedef = r['Önerilen Tahmin']
+                detay = r['Analiz Detayı']
+
+            html += f"""
+            <tr>
+                <td><div class='tarih'>{r['Tarih']}</div><div class='saat'>{r['Saat']} • {r['Lig']}</div></td>
+                <td class='mac-adi'>{r['Maç']}</td>
+                <td class='oranlar'>{r['MS1']} / {r['MS2']}</td>
+                <td>{puan_str}</td>
+                <td class='hedef'>{hedef}</td>
+                <td class='detay'>{detay}</td>
+            </tr>
+            """
+        return html
+
+    html_icerik = f"""<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Maç Analiz & Süpriz Paneli</title>
+    <style>
+        body {{ font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 15px; }}
+        .container {{ max-width: 1100px; margin: auto; }}
+        header {{ text-align: center; padding: 20px 0; border-bottom: 1px solid #1e293b; margin-bottom: 20px; }}
+        h1 {{ margin: 0; font-size: 24px; color: #38bdf8; }}
+        .meta {{ color: #94a3b8; font-size: 13px; margin-top: 6px; }}
+        .tabs {{ display: flex; gap: 10px; justify-content: center; margin-bottom: 20px; flex-wrap: wrap; }}
+        .tab-btn {{ background: #1e293b; color: #cbd5e1; border: none; padding: 12px 20px; border-radius: 8px; cursor: pointer; font-weight: bold; font-size: 14px; transition: 0.2s; }}
+        .tab-btn.active {{ background: #0284c7; color: white; }}
+        .tab-content {{ display: none; overflow-x: auto; background: #1e293b; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.3); }}
+        .tab-content.active {{ display: block; }}
+        table {{ width: 100%; border-collapse: collapse; min-width: 650px; }}
+        th {{ background: #0f172a; color: #38bdf8; text-align: left; padding: 14px; font-size: 13px; text-transform: uppercase; }}
+        td {{ padding: 14px; border-bottom: 1px solid #334155; font-size: 14px; }}
+        tr:hover {{ background: #263349; }}
+        .mac-adi {{ font-weight: bold; color: #ffffff; font-size: 15px; }}
+        .saat {{ font-size: 12px; color: #94a3b8; }}
+        .oranlar {{ font-family: monospace; color: #cbd5e1; }}
+        .badge {{ padding: 5px 10px; border-radius: 6px; font-size: 12px; font-weight: bold; color: #0f172a; display: inline-block; }}
+        .hedef {{ font-weight: bold; color: #4ade80; }}
+        .detay {{ font-size: 12px; color: #cbd5e1; max-width: 340px; }}
+    </style>
+</head>
+<body>
+<div class="container">
+    <header>
+        <h1>⚽ Akıllı Maç & Süpriz Analiz Paneli</h1>
+        <div class="meta">Son Tarama: {guncelleme_zamani} | Süpriz: {len(supriz_df)} Maç • Normal: {len(normal_df)} Maç</div>
+    </header>
+    <div class="tabs">
+        <button class="tab-btn active" onclick="openTab('supriz', this)">🔥 Süpriz (1/2 - 2/1 & +6 Gol) [{len(supriz_df)}]</button>
+        <button class="tab-btn" onclick="openTab('normal', this)">✅ Normal (2.5 Üst & KG Var) [{len(normal_df)}]</button>
+    </div>
+    <div id="supriz" class="tab-content active">
+        <table>
+            <thead><tr><th>Tarih/Lig</th><th>Karşılaşma</th><th>MS1 / MS2</th><th>Analiz Puanı</th><th>Hedef Senaryo</th><th>İstatistik Detayı</th></tr></thead>
+            <tbody>{tablo_satirlari(supriz_df, 'supriz')}</tbody>
+        </table>
+    </div>
+    <div id="normal" class="tab-content">
+        <table>
+            <thead><tr><th>Tarih/Lig</th><th>Karşılaşma</th><th>MS1 / MS2</th><th>Güven</th><th>Önerilen Tahmin</th><th>İstatistik Detayı</th></tr></thead>
+            <tbody>{tablo_satirlari(normal_df, 'normal')}</tbody>
+        </table>
+    </div>
+</div>
+<script>
+function openTab(tabId, btn) {{
+    document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+    document.getElementById(tabId).classList.add('active');
+    btn.classList.add('active');
+}}
+</script>
+</body>
+</html>"""
+
+    with open("index.html", "w", encoding="utf-8") as f:
+        f.write(html_icerik)
+    print("Web paneli 'index.html' olarak oluşturuldu!")
+def fikstur_tara(gecmis_df):
+    if not os.path.exists(FIKSTUR_DOSYASI):
+        print(f"HATA: {FIKSTUR_DOSYASI} bulunamadı!")
+        return
+
+    fikstur_df = pd.read_csv(FIKSTUR_DOSYASI) if FIKSTUR_DOSYASI.endswith(".csv") else pd.read_excel(FIKSTUR_DOSYASI)
+    supriz_listesi = []
+    normal_listesi = []
+
+    for _, row in fikstur_df.iterrows():
+        ev = row.get('HomeTeam')
+        dep = row.get('AwayTeam')
+        if pd.isna(ev) or pd.isna(dep):
+            continue
+
+        ev_p = gelismis_takim_endeksleri(gecmis_df, ev)
+        dep_p = gelismis_takim_endeksleri(gecmis_df, dep)
+        if not ev_p or not dep_p:
+            continue
+
+        ms1 = float(row.get('B365H', 0) or 0)
+        ms2 = float(row.get('B365A', 0) or 0)
+        ust25 = float(row.get('B365>2.5', 0) or 0)
+
+        # 1. SEKME: SÜPRİZ (1/2 - 2/1 & +6 GOL)
+        puan_donus = 0
+        puan_arti6 = 0
+        kisa_ozet = []
+        notlar = []
+
+        ev_donus_uyum = ev_p['comeback_yuzde'] >= 3.2 and dep_p['cokus_yuzde'] >= 3.2
+        dep_donus_uyum = dep_p['comeback_yuzde'] >= 3.2 and ev_p['cokus_yuzde'] >= 3.2
+
+        if ev_donus_uyum and dep_donus_uyum:
+            puan_donus += 45
+            kisa_ozet.append("1/2 veya 2/1 (Çift Yön)")
+            notlar.append(f"Çift Yönlü Kaos (CB %{ev_p['comeback_yuzde']}/%{dep_p['comeback_yuzde']})")
+        elif ev_donus_uyum:
+            puan_donus += 40
+            kisa_ozet.append("2/1 Endeks Uyumu")
+            notlar.append(f"Ev CB %{ev_p['comeback_yuzde']} x Dep Çöküş %{dep_p['cokus_yuzde']}")
+        elif dep_donus_uyum:
+            puan_donus += 40
+            kisa_ozet.append("1/2 Endeks Uyumu")
+            notlar.append(f"Dep CB %{dep_p['comeback_yuzde']} x Ev Çöküş %{ev_p['cokus_yuzde']}")
+
+        if ev_p['isabetli_sut_ort'] >= 4.8 or dep_p['isabetli_sut_ort'] >= 4.8:
+            puan_donus += 20
+            notlar.append(f"İsabetli Şut ({ev_p['isabetli_sut_ort']}/{dep_p['isabetli_sut_ort']})")
+
+        if 1.85 <= ms1 <= 2.90 and 1.85 <= ms2 <= 2.90 and 0 < ust25 <= 1.55:
+            puan_donus += 25
+            puan_arti6 += 20
+            notlar.append(f"Süper Golcü Dengeli Maç ({ms1}/{ms2}, Üst {ust25})")
+        elif ms1 <= 1.35 or ms2 <= 1.35:
+            puan_donus -= 15
+
+        ort_arti6 = (ev_p['arti_6_yuzde'] + dep_p['arti_6_yuzde']) / 2
+        if ort_arti6 >= 5.2:
+            puan_arti6 += 35
+            notlar.append(f"+6 Geçmişi %{round(ort_arti6, 1)}")
+
+        ort_gol = (ev_p['mac_basi_gol'] + dep_p['mac_basi_gol']) / 2
+        son6_ort = (ev_p['son_6_gol_ort'] + dep_p['son_6_gol_ort']) / 2
+        if ort_gol >= 3.0 and son6_ort >= 2.95:
+            puan_arti6 += 30
+            notlar.append(f"Genel Ort {round(ort_gol, 2)} | Son 6 Ort {round(son6_ort, 2)}")
+
+        ort_iy_ust = (ev_p['iy_ust_yuzde'] + dep_p['iy_ust_yuzde']) / 2
+        if ort_iy_ust >= 34.0:
+            puan_arti6 += 15
+            notlar.append(f"İY 1.5 Üst %{round(ort_iy_ust, 1)}")
+
+        oran_donus_yuzde, oran_arti6_yuzde, benzer_sayi = oran_hafizasi_analiz(gecmis_df, ms1, ms2)
+        if benzer_sayi >= 15:
+            if oran_donus_yuzde >= 5.0:
+                puan_donus += 15
+                notlar.append(f"Oran 1/2-2/1 %{oran_donus_yuzde}")
+            if oran_arti6_yuzde >= 6.0:
+                puan_arti6 += 10
+                notlar.append(f"Oran +6 %{oran_arti6_yuzde}")
+
+        if puan_donus >= 78 or puan_arti6 >= 75:
+            if puan_donus >= 78 and not kisa_ozet:
+                kisa_ozet.append("1/2 - 2/1")
+            if puan_arti6 >= 75:
+                kisa_ozet.append("+6 Gol")
+
+            supriz_listesi.append({
+                "Tarih": tarih_duzenle(row.get('Date', '')),
+                "Saat": str(row.get('Time', ''))[:5],
+                "Lig": row.get('Div', ''),
+                "Maç": f"{ev} - {dep}",
+                "MS1": ms1,
+                "MS2": ms2,
+                "1/2-2/1 Puan": min(max(puan_donus, 0), 100),
+                "+6 Gol Puan": min(max(puan_arti6, 0), 100),
+                "Hedef Senaryo": " + ".join(kisa_ozet),
+                "Detay": " | ".join(notlar),
+                "MaksPuan": max(puan_donus, puan_arti6)
+            })
+
+        # 2. SEKME: SADECE NET 2.5 ÜST VE KG VAR
+        ort_ust25 = (ev_p['ust25_yuzde'] + dep_p['ust25_yuzde']) / 2
+        ort_kg = (ev_p['kg_yuzde'] + dep_p['kg_yuzde']) / 2
+
+        normal_tahmin = ""
+        guven_puani = 0
+        normal_detay = []
+
+        if ort_ust25 >= 58.0 and son6_ort >= 2.85 and (0 < ust25 <= 1.65):
+            guven_puani = int(min(ort_ust25 + 24, 96))
+            normal_tahmin = "2.5 ÜST"
+            normal_detay.append(f"2.5 Üst %{round(ort_ust25, 1)} | Son 6 Ort {round(son6_ort, 2)} | Üst Oran {ust25}")
+
+        elif (1.75 <= ms1 <= 3.10 and 1.75 <= ms2 <= 3.10 and
+              ort_kg >= 60.0 and
+              ev_p['ev_gol_atma_yuzde'] >= 75.0 and
+              dep_p['dep_gol_atma_yuzde'] >= 68.0 and
+              ev_p['son_6_atilan'] >= 1.3 and dep_p['son_6_atilan'] >= 1.2):
+            guven_puani = int(min(ort_kg + 23, 95))
+            normal_tahmin = "KG VAR"
+            normal_detay.append(f"Dengeli Güç ({ms1}/{ms2}) | KG %{round(ort_kg, 1)} | İç/Dış Gol Atma %{ev_p['ev_gol_atma_yuzde']}/%{dep_p['dep_gol_atma_yuzde']}")
+
+        if guven_puani >= 81 and normal_tahmin:
+            normal_listesi.append({
+                "Tarih": tarih_duzenle(row.get('Date', '')),
+                "Saat": str(row.get('Time', ''))[:5],
+                "Lig": row.get('Div', ''),
+                "Maç": f"{ev} - {dep}",
+                "MS1": ms1,
+                "MS2": ms2,
+                "2.5 Üst Oran": ust25,
+                "Güven Puanı": guven_puani,
+                "Önerilen Tahmin": normal_tahmin,
+                "Analiz Detayı": " | ".join(normal_detay)
+            })
+
+    with pd.ExcelWriter(CIKTI_EXCEL, engine='openpyxl') as writer:
+        if supriz_listesi:
+            df_supriz = pd.DataFrame(supriz_listesi).sort_values(by="MaksPuan", ascending=False).drop(columns=["MaksPuan"])
+        else:
+            df_supriz = pd.DataFrame(columns=["Tarih", "Saat", "Lig", "Maç", "MS1", "MS2", "1/2-2/1 Puan", "+6 Gol Puan", "Hedef Senaryo", "Detay"])
+        df_supriz.to_excel(writer, sheet_name="Supriz_1_2_ve_Arti6", index=False)
+
+        if normal_listesi:
+            df_normal = pd.DataFrame(normal_listesi).sort_values(by="Güven Puanı", ascending=False)
+        else:
+            df_normal = pd.DataFrame(columns=["Tarih", "Saat", "Lig", "Maç", "MS1", "MS2", "2.5 Üst Oran", "Güven Puanı", "Önerilen Tahmin", "Analiz Detayı"])
+        df_normal.to_excel(writer, sheet_name="Normal_Tahminler", index=False)
+
+    exceli_guzellestir(CIKTI_EXCEL)
+    html_olustur(df_supriz, df_normal)
+    print(f"BAŞARILI: Hem '{CIKTI_EXCEL}' hem de web paneli 'index.html' oluşturuldu!")
+
+if __name__ == "__main__":
+    gecmis_veriler = gecmis_verileri_yukle()
+    fikstur_tara(gecmis_veriler)
