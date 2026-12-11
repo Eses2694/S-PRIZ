@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+    <title>Maç Analiz Paneli</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #111827; color: #f3f4f6; margin: 0; padding: 14px; }
+        .container { max-width: 680px; margin: auto; }
+        header { text-align: center; padding: 12px 0 18px 0; }
+        h1 { margin: 0; font-size: 24px; font-weight: 800; color: #f9fafb; }
+        .meta { color: #9ca3af; font-size: 13px; margin-top: 6px; }
+        .tabs { display: flex; gap: 10px; margin-bottom: 18px; position: sticky; top: 8px; z-index: 10; background: #111827; padding: 6px 0; }
+        .tab-btn { flex: 1; background: #1f2937; color: #9ca3af; border: 1px solid #374151; padding: 15px 8px; border-radius: 14px; cursor: pointer; font-weight: 700; font-size: 15px; transition: 0.2s; }
+        .tab-btn.active { background: #2563eb; color: #ffffff; border-color: #3b82f6; box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35); }
+        .tab-content { display: none; flex-direction: column; gap: 16px; }
+        .tab-content.active { display: flex; }
+        .kart { background: #1f2937; border: 1px solid #374151; border-radius: 18px; padding: 18px; box-shadow: 0 4px 12px rgba(0,0,0,0.25); }
+        .elit-kart { border-left: 6px solid #10b981; background: linear-gradient(145deg, #1f2937 0%, #162e2b 100%); }
+        .kart-ust { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        .lig-etiket { background: #374151; color: #f3f4f6; padding: 4px 10px; border-radius: 8px; font-size: 13px; font-weight: 700; }
+        .tarih-saat { color: #9ca3af; font-size: 14px; font-weight: 500; }
+        .mac-baslik { font-size: 20px; font-weight: 800; color: #ffffff; margin-bottom: 8px; line-height: 1.3; }
+        .oran-satir { font-size: 15px; color: #d1d5db; margin-bottom: 14px; }
+        .hedef-kutu { background: #111827; padding: 14px; border-radius: 12px; display: flex; flex-direction: column; gap: 10px; }
+        .hedef-yazi { font-size: 17px; font-weight: 800; color: #34d399; }
+        .rozetler { display: flex; gap: 8px; flex-wrap: wrap; }
+        .rozet { padding: 5px 12px; border-radius: 8px; font-size: 13px; font-weight: 700; }
+        .yesil { background: rgba(16, 185, 129, 0.18); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); }
+        .turuncu { background: rgba(245, 158, 11, 0.18); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); }
+        .mavi { background: rgba(59, 130, 246, 0.18); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.35); }
+        .detay-acilir { margin-top: 14px; font-size: 14px; color: #9ca3af; }
+        .detay-acilir summary { cursor: pointer; color: #93c5fd; font-weight: 600; padding: 4px 0; }
+        .detay-acilir p { margin: 10px 0 0 0; line-height: 1.6; color: #e5e7eb; background: #111827; padding: 12px; border-radius: 10px; font-size: 13px; }
+        .bos-mesaj { text-align: center; padding: 40px 20px; color: #9ca3af; background: #1f2937; border-radius: 16px; font-size: 16px; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <header>
+        <h1>⚽ Maç Analiz Paneli</h1>
+        <div class="meta">Son Güncelleme: 11.12.2026 15:28</div>
+    </header>
+    <div class="tabs">
+        <button class="tab-btn active" onclick="openTab('supriz', this)">🔥 Süpriz (3)</button>
+        <button class="tab-btn" onclick="openTab('normal', this)">✅ Banko & Gol (4)</button>
+    </div>
+    <div id="supriz" class="tab-content active">
+            <div class="kart elit-kart">
+                <div class="kart-ust">
+                    <span class="lig-etiket">EC</span>
+                    <span class="tarih-saat">08.12.2026 • 19:45</span>
+                </div>
+                <div class="mac-baslik">Solihull - Worthing</div>
+                <div class="oran-satir">MS1: <b>2.2</b> &nbsp;•&nbsp; MS2: <b>2.7</b></div>
+                <div class="hedef-kutu">
+                    <div class="hedef-yazi">🎯 1/2 Endeks Uyumu + +6 Gol</div>
+                    <div class="rozetler"><span class='rozet yesil'>1/2-2/1: %100</span> <span class='rozet turuncu'>+6 Gol: %100</span></div>
+                </div>
+                <details class="detay-acilir">
+                    <summary>📊 İstatistik Detayını Göster</summary>
+                    <p>Dep CB %10.0 x Ev Çöküş %4.5 | İsabetli Şut (3.85/5.65) | Süper Golcü Dengeli Maç (2.2/2.7, Üst 1.5) | +6 Geçmişi %11.4 | Genel Ort 3.34 | Son 6 Ort 3.42 | İY 1.5 Üst %39.5 | Oran 1/2-2/1 %5.4 | Oran +6 %6.2</p>
+                </details>
+            </div>
+            
+            <div class="kart">
+                <div class="kart-ust">
+                    <span class="lig-etiket">EC</span>
+                    <span class="tarih-saat">09.12.2026 • 19:45</span>
+                </div>
+                <div class="mac-baslik">Scunthorpe - Fylde</div>
+                <div class="oran-satir">MS1: <b>2.63</b> &nbsp;•&nbsp; MS2: <b>2.15</b></div>
+                <div class="hedef-kutu">
+                    <div class="hedef-yazi">🎯 +6 Gol</div>
+                    <div class="rozetler"><span class='rozet yesil'>1/2-2/1: %45</span> <span class='rozet turuncu'>+6 Gol: %100</span></div>
+                </div>
+                <details class="detay-acilir">
+                    <summary>📊 İstatistik Detayını Göster</summary>
+                    <p>İsabetli Şut (4.26/5.05) | Süper Golcü Dengeli Maç (2.63/2.15, Üst 1.33) | +6 Geçmişi %5.4 | Genel Ort 3.07 | Son 6 Ort 3.16 | İY 1.5 Üst %37.5</p>
+                </details>
+            </div>
+            
+            <div class="kart">
+                <div class="kart-ust">
+                    <span class="lig-etiket">EC</span>
+                    <span class="tarih-saat">08.12.2026 • 19:00</span>
+                </div>
+                <div class="mac-baslik">Boreham Wood - Sutton</div>
+                <div class="oran-satir">MS1: <b>1.3</b> &nbsp;•&nbsp; MS2: <b>7.5</b></div>
+                <div class="hedef-kutu">
+                    <div class="hedef-yazi">🎯 2/1 Endeks Uyumu + +6 Gol</div>
+                    <div class="rozetler"><span class='rozet yesil'>1/2-2/1: %45</span> <span class='rozet turuncu'>+6 Gol: %90</span></div>
+                </div>
+                <details class="detay-acilir">
+                    <summary>📊 İstatistik Detayını Göster</summary>
+                    <p>Ev CB %11.6 x Dep Çöküş %4.5 | İsabetli Şut (5.85/3.25) | +6 Geçmişi %8.0 | Genel Ort 3.14 | Son 6 Ort 3.25 | İY 1.5 Üst %40.8 | Oran +6 %9.4</p>
+                </details>
+            </div>
+            </div>
+    <div id="normal" class="tab-content">
+            <div class="kart elit-kart">
+                <div class="kart-ust">
+                    <span class="lig-etiket">EC</span>
+                    <span class="tarih-saat">08.12.2026 • 19:45</span>
+                </div>
+                <div class="mac-baslik">Solihull - Worthing</div>
+                <div class="oran-satir">MS1: <b>2.2</b> &nbsp;•&nbsp; MS2: <b>2.7</b></div>
+                <div class="hedef-kutu">
+                    <div class="hedef-yazi">🎯 2.5 ÜST</div>
+                    <div class="rozetler"><span class='rozet mavi'>Güven: %90</span></div>
+                </div>
+                <details class="detay-acilir">
+                    <summary>📊 İstatistik Detayını Göster</summary>
+                    <p>2.5 Üst %66.9 | Son 6 Ort 3.42 | Üst Oran 1.5</p>
+                </details>
+            </div>
+            
+            <div class="kart elit-kart">
+                <div class="kart-ust">
+                    <span class="lig-etiket">EC</span>
+                    <span class="tarih-saat">08.12.2026 • 19:00</span>
+                </div>
+                <div class="mac-baslik">Boreham Wood - Sutton</div>
+                <div class="oran-satir">MS1: <b>1.3</b> &nbsp;•&nbsp; MS2: <b>7.5</b></div>
+                <div class="hedef-kutu">
+                    <div class="hedef-yazi">🎯 2.5 ÜST</div>
+                    <div class="rozetler"><span class='rozet mavi'>Güven: %89</span></div>
+                </div>
+                <details class="detay-acilir">
+                    <summary>📊 İstatistik Detayını Göster</summary>
+                    <p>2.5 Üst %65.8 | Son 6 Ort 3.25 | Üst Oran 1.5</p>
+                </details>
+            </div>
+            
+            <div class="kart">
+                <div class="kart-ust">
+                    <span class="lig-etiket">EC</span>
+                    <span class="tarih-saat">09.12.2026 • 19:45</span>
+                </div>
+                <div class="mac-baslik">Scunthorpe - Fylde</div>
+                <div class="oran-satir">MS1: <b>2.63</b> &nbsp;•&nbsp; MS2: <b>2.15</b></div>
+                <div class="hedef-kutu">
+                    <div class="hedef-yazi">🎯 2.5 ÜST</div>
+                    <div class="rozetler"><span class='rozet mavi'>Güven: %85</span></div>
+                </div>
+                <details class="detay-acilir">
+                    <summary>📊 İstatistik Detayını Göster</summary>
+                    <p>2.5 Üst %61.2 | Son 6 Ort 3.16 | Üst Oran 1.33</p>
+                </details>
+            </div>
+            
+            <div class="kart">
+                <div class="kart-ust">
+                    <span class="lig-etiket">EC</span>
+                    <span class="tarih-saat">09.12.2026 • 19:45</span>
+                </div>
+                <div class="mac-baslik">Barrow - Tamworth</div>
+                <div class="oran-satir">MS1: <b>1.73</b> &nbsp;•&nbsp; MS2: <b>3.9</b></div>
+                <div class="hedef-kutu">
+                    <div class="hedef-yazi">🎯 2.5 ÜST</div>
+                    <div class="rozetler"><span class='rozet mavi'>Güven: %82</span></div>
+                </div>
+                <details class="detay-acilir">
+                    <summary>📊 İstatistik Detayını Göster</summary>
+                    <p>2.5 Üst %58.4 | Son 6 Ort 3.0 | Üst Oran 1.6</p>
+                </details>
+            </div>
+            </div>
+</div>
+<script>
+function openTab(tabId, btn) {
+    document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+    document.getElementById(tabId).classList.add('active');
+    btn.classList.add('active');
+}
+</script>
+</body>
+</html>
